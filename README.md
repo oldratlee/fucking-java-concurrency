@@ -93,10 +93,14 @@ and open a pull request! 😘
     - [Demo description](#demo-description-9)
     - [Problem statement](#problem-statement-9)
     - [Quick run](#quick-run-9)
-- [🍺 Cyclic thread pool deadlock](#-cyclic-thread-pool-deadlock)
+- [🍺 Thread starvation deadlock](#-thread-starvation-deadlock)
     - [Demo description](#demo-description-10)
     - [Problem statement](#problem-statement-10)
     - [Quick run](#quick-run-10)
+- [🍺 Cyclic thread pool deadlock](#-cyclic-thread-pool-deadlock)
+    - [Demo description](#demo-description-11)
+    - [Problem statement](#problem-statement-11)
+    - [Quick run](#quick-run-11)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
 
@@ -340,6 +344,43 @@ conditions.)
 
 ```bash
 ./mvnw compile exec:java -Dexec.mainClass=fucking.concurrency.demo.FinalInitialDemo
+```
+
+## 🍺 Thread starvation deadlock
+
+\# Brian Goetz et al., *Java Concurrency in Practice* (Addison-Wesley, 2006), §8.1 “Thread starvation deadlock”.
+\# [CERT TPS01-J. Do not execute interdependent tasks in a bounded thread pool](https://cmu-sei.github.io/secure-coding-standards/sei-cert-oracle-coding-standard-for-java/rules/thread-pools-tps/tps01-j/).
+
+Demo class [`ThreadStarvationDeadlockDemo`](src/main/java/fucking/concurrency/demo/ThreadStarvationDeadlockDemo.java).
+
+### Demo description
+
+The demo submits five outer tasks to a five-thread pool. Each outer task
+sleeps so every worker is occupied, then submits an inner task to the same
+pool with `CompletableFuture.supplyAsync` and blocks on `join()` until
+that task finishes.
+
+### Problem statement
+
+Each outer task holds a worker while it waits, and the inner tasks need
+those workers before they can start, so the inner tasks stay in the queue.
+`main` sleeps three seconds and, because none of the outer futures is
+done, prints `active=5, queued=5`: every worker is busy and `inner task`
+never ran. Pool threads are daemons, so the JVM exits after that line.
+
+Goetz calls this thread starvation deadlock: a pool task waits without
+bound for a result that only another task in the same bounded pool can
+produce, and the pool is not large enough for both at once. The same
+deadlock occurs in a larger pool when every worker is blocked waiting for
+a task still on the work queue. CERT TPS01-J forbids interdependent tasks
+in a bounded thread pool for the same reason.
+[`CyclicThreadPoolDeadLockDemo`](src/main/java/fucking/concurrency/demo/CyclicThreadPoolDeadLockDemo.java)
+is the same hazard with the wait cycle stretched across two pools.
+
+### Quick run
+
+```bash
+./mvnw compile exec:java -Dexec.mainClass=fucking.concurrency.demo.ThreadStarvationDeadlockDemo
 ```
 
 ## 🍺 Cyclic thread pool deadlock

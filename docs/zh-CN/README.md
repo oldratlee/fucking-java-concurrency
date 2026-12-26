@@ -82,10 +82,14 @@
     - [Demo说明](#demo%E8%AF%B4%E6%98%8E-9)
     - [问题说明](#%E9%97%AE%E9%A2%98%E8%AF%B4%E6%98%8E-9)
     - [快速运行](#%E5%BF%AB%E9%80%9F%E8%BF%90%E8%A1%8C-9)
-- [🍺 线程池循环引用死锁](#-%E7%BA%BF%E7%A8%8B%E6%B1%A0%E5%BE%AA%E7%8E%AF%E5%BC%95%E7%94%A8%E6%AD%BB%E9%94%81)
+- [🍺 线程饥饿死锁](#-%E7%BA%BF%E7%A8%8B%E9%A5%A5%E9%A5%BF%E6%AD%BB%E9%94%81)
     - [Demo说明](#demo%E8%AF%B4%E6%98%8E-10)
     - [问题说明](#%E9%97%AE%E9%A2%98%E8%AF%B4%E6%98%8E-10)
     - [快速运行](#%E5%BF%AB%E9%80%9F%E8%BF%90%E8%A1%8C-10)
+- [🍺 线程池循环引用死锁](#-%E7%BA%BF%E7%A8%8B%E6%B1%A0%E5%BE%AA%E7%8E%AF%E5%BC%95%E7%94%A8%E6%AD%BB%E9%94%81)
+    - [Demo说明](#demo%E8%AF%B4%E6%98%8E-11)
+    - [问题说明](#%E9%97%AE%E9%A2%98%E8%AF%B4%E6%98%8E-11)
+    - [快速运行](#%E5%BF%AB%E9%80%9F%E8%BF%90%E8%A1%8C-11)
 - [一些并发的问题讨论和资料](#%E4%B8%80%E4%BA%9B%E5%B9%B6%E5%8F%91%E7%9A%84%E9%97%AE%E9%A2%98%E8%AE%A8%E8%AE%BA%E5%92%8C%E8%B5%84%E6%96%99)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
@@ -290,6 +294,30 @@ writer线程调用类的构造函数，reader线程读取类的非final成员变
 
 ```bash
 ./mvnw compile exec:java -Dexec.mainClass=fucking.concurrency.demo.FinalInitialDemo
+```
+
+## 🍺 线程饥饿死锁
+
+\# Brian Goetz 等，*Java Concurrency in Practice*（Addison-Wesley，2006）§8.1 “Thread starvation deadlock”；中译本《Java并发编程实战》同一节「线程饥饿死锁」。
+\# [CERT TPS01-J. Do not execute interdependent tasks in a bounded thread pool](https://cmu-sei.github.io/secure-coding-standards/sei-cert-oracle-coding-standard-for-java/rules/thread-pools-tps/tps01-j/)。
+
+Demo类[`ThreadStarvationDeadlockDemo`](../../src/main/java/fucking/concurrency/demo/ThreadStarvationDeadlockDemo.java)。
+
+### Demo说明
+
+Demo 向一个 5 线程的池提交 5 个外层任务。每个外层任务先 sleep，让所有 worker 都被占住，再用 `CompletableFuture.supplyAsync` 向同一个池提交内层任务，并 `join()` 等到它结束。
+
+### 问题说明
+
+每个外层任务占着一根 worker 等待，内层任务又必须这些 worker 才能开始，于是内层任务一直停在队列里。`main` 睡三秒，外层 future 都未完成，于是打印 `active=5, queued=5`：worker 全被占着，`inner task` 没有跑。池线程是守护线程，这行打完 JVM 就退出。
+
+Goetz 把这种情况称为线程饥饿死锁：池中的任务无限期等待一个结果，而这个结果只能由同一个有界池里的另一个任务产生，池又不够大，两边同时跑不起来。池更大时，如果所有 worker 都在等待仍停在工作队列里的任务，同样会死锁。CERT TPS01-J 因此禁止在有界线程池里执行互相依赖、还要等待对方完成的任务。
+[`CyclicThreadPoolDeadLockDemo`](../../src/main/java/fucking/concurrency/demo/CyclicThreadPoolDeadLockDemo.java) 是同一种问题，只是等待环跨了两个线程池。
+
+### 快速运行
+
+```bash
+./mvnw compile exec:java -Dexec.mainClass=fucking.concurrency.demo.ThreadStarvationDeadlockDemo
 ```
 
 ## 🍺 线程池循环引用死锁
